@@ -51,7 +51,9 @@ jobs:
         shell: bash
         run: |
           SLN_FILE=$(find . -name "*.sln" | head -n 1)
-          msbuild "$SLN_FILE" \
+          MSBUILD_PATH=$(find "/c/Program Files/Microsoft Visual Studio" -path "*/MSBuild/Current/Bin/MSBuild.exe" 2>/dev/null | head -n 1)
+          echo "Using MSBuild at: $MSBUILD_PATH"
+          "$MSBUILD_PATH" "$SLN_FILE" \
             /p:Configuration="$BUILD_CONFIGURATION" \
             /p:Platform="$BUILD_PLATFORM" \
             /p:PlatformToolset=v143 \
@@ -61,9 +63,10 @@ jobs:
         shell: bash
         run: |
           SLN_FILE=$(find . -name "*.sln" | head -n 1)
-          STAGING_DIR="$RUNNER_TEMP/artifact_staging"
-          mkdir -p "$STAGING_DIR"
-          msbuild "$SLN_FILE" \
+          MSBUILD_PATH=$(find "/c/Program Files/Microsoft Visual Studio" -path "*/MSBuild/Current/Bin/MSBuild.exe" 2>/dev/null | head -n 1)
+          STAGING_DIR=$(cygpath -w "$RUNNER_TEMP/artifact_staging")
+          mkdir -p "$RUNNER_TEMP/artifact_staging"
+          "$MSBUILD_PATH" "$SLN_FILE" \
             /p:Configuration="$BUILD_CONFIGURATION" \
             /p:Platform="$BUILD_PLATFORM" \
             /p:PlatformToolset=v143 \
