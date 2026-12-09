@@ -14,8 +14,9 @@ env:
 
 jobs:
   build-and-test:
+    # Preserves Azure DevOps "drafts: false" PR trigger behavior
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -25,65 +26,57 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+          cache: true
 
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v2
-
-      - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
-
-      - name: Verify pre-installed Visual C++ Redistributable & .NET
+      - name: Verify .NET SDK installation
         shell: bash
         run: |
           echo "Installed .NET SDKs:"
           dotnet --list-sdks
-          echo "Checking pre-installed Visual C++ Redistributable (x64) on windows-latest:"
-          powershell.exe -NoProfile -Command "Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64' -ErrorAction SilentlyContinue | Select-Object Version, Installed"
+          echo "Installed .NET Runtimes:"
+          dotnet --list-runtimes
 
       - name: NuGet restore
         shell: bash
         run: |
-          SLN_FILE=$(find . -name "*.sln" | head -n 1)
-          echo "Restoring NuGet packages for $SLN_FILE using nuget.config..."
-          nuget restore "$SLN_FILE" -ConfigFile nuget.config
+          SLN_FILE=\$(find . -name "*.sln" | head -n 1)
+          echo "Restoring NuGet packages for \$SLN_FILE using nuget.config..."
+          dotnet restore "\$SLN_FILE" --configfile nuget.config
 
       - name: Build solution
         shell: bash
         run: |
-          SLN_FILE=$(find . -name "*.sln" | head -n 1)
-          MSBUILD_PATH=$(find "/c/Program Files/Microsoft Visual Studio" -path "*/MSBuild/Current/Bin/MSBuild.exe" 2>/dev/null | head -n 1)
-          echo "Using MSBuild at: $MSBUILD_PATH"
-          "$MSBUILD_PATH" "$SLN_FILE" \
-            -p:Configuration="$BUILD_CONFIGURATION" \
-            -p:Platform="$BUILD_PLATFORM" \
-            -p:PlatformToolset=v143 \
-            -p:Prefer32Bit=false
+          SLN_FILE=\$(find . -name "*.sln" | head -n 1)
+          dotnet build "\$SLN_FILE" \
+            --configuration "\$BUILD_CONFIGURATION" \
+            --no-restore \
+            -p:Platform="\$BUILD_PLATFORM"
 
       - name: Publish artifacts to staging directory
         shell: bash
         run: |
-          SLN_FILE=$(find . -name "*.sln" | head -n 1)
-          MSBUILD_PATH=$(find "/c/Program Files/Microsoft Visual Studio" -path "*/MSBuild/Current/Bin/MSBuild.exe" 2>/dev/null | head -n 1)
-          STAGING_DIR=$(cygpath -w "$RUNNER_TEMP/artifact_staging")
-          mkdir -p "$RUNNER_TEMP/artifact_staging"
-          "$MSBUILD_PATH" "$SLN_FILE" \
-            -p:Configuration="$BUILD_CONFIGURATION" \
-            -p:Platform="$BUILD_PLATFORM" \
-            -p:PlatformToolset=v143 \
-            -p:OutputPath="$STAGING_DIR"
+          SLN_FILE=\$(find . -name "*.sln" | head -n 1)
+          STAGING_DIR="\$RUNNER_TEMP/artifact_staging"
+          mkdir -p "\$STAGING_DIR"
+          dotnet publish "\$SLN_FILE" \
+            --configuration "\$BUILD_CONFIGURATION" \
+            --no-build \
+            --output "\$STAGING_DIR"
 
       - name: Run unit tests with code coverage
         shell: bash
         run: |
-          STAGING_DIR="$RUNNER_TEMP/artifact_staging"
-          TEST_DLLS=$(find "$STAGING_DIR" -name "*Tests.dll" ! -name "*TestAdapter.dll" ! -path "*/obj/*")
-          echo "Found test assemblies: $TEST_DLLS"
-          VSTEST_PATH=$(find "/c/Program Files/Microsoft Visual Studio" -name "vstest.console.exe" 2>/dev/null | head -n 1)
-          "$VSTEST_PATH" $TEST_DLLS -EnableCodeCoverage -Logger:trx
+          SLN_FILE=\$(find . -name "*.sln" | head -n 1)
+          dotnet test "\$SLN_FILE" \
+            --configuration "\$BUILD_CONFIGURATION" \
+            --no-build \
+            --collect:"XPlat Code Coverage" \
+            --results-directory "\$RUNNER_TEMP/test_results" \
+            --logger "trx;LogFileName=test_results.trx"
 
       - name: Upload CalculatorApi pipeline artifact
         uses: actions/upload-artifact@v4
         with:
           name: CalculatorApi
-          path: ${{ runner.temp }}/artifact_staging
+          path: \${{ runner.temp }}/artifact_staging
           retention-days: 7
