@@ -38,44 +38,44 @@ jobs:
       - name: NuGet restore
         shell: bash
         run: |
-          SLN_FILE=\$(find . -name "*.sln" | head -n 1)
-          echo "Restoring NuGet packages for \$SLN_FILE using nuget.config..."
-          dotnet restore "\$SLN_FILE" --configfile nuget.config
+          SLN_FILE=$(find . -name "*.sln" | head -n 1)
+          echo "Restoring NuGet packages for $SLN_FILE using nuget.config..."
+          dotnet restore "$SLN_FILE" --configfile nuget.config
 
       - name: Build solution
         shell: bash
         run: |
-          SLN_FILE=\$(find . -name "*.sln" | head -n 1)
-          dotnet build "\$SLN_FILE" \
-            --configuration "\$BUILD_CONFIGURATION" \
+          SLN_FILE=$(find . -name "*.sln" | head -n 1)
+          dotnet build "$SLN_FILE" \
+            --configuration "$BUILD_CONFIGURATION" \
             --no-restore \
-            -p:Platform="\$BUILD_PLATFORM"
+            -p:Platform="$BUILD_PLATFORM"
 
       - name: Publish artifacts to staging directory
         shell: bash
         run: |
-          SLN_FILE=\$(find . -name "*.sln" | head -n 1)
-          STAGING_DIR="\$RUNNER_TEMP/artifact_staging"
-          mkdir -p "\$STAGING_DIR"
-          dotnet publish "\$SLN_FILE" \
-            --configuration "\$BUILD_CONFIGURATION" \
+          SLN_FILE=$(find . -name "*.sln" | head -n 1)
+          STAGING_DIR="$RUNNER_TEMP/artifact_staging"
+          mkdir -p "$STAGING_DIR"
+          dotnet publish "$SLN_FILE" \
+            --configuration "$BUILD_CONFIGURATION" \
             --no-build \
-            --output "\$STAGING_DIR"
+            --output "$STAGING_DIR"
 
       - name: Run unit tests with code coverage
         shell: bash
         run: |
-          SLN_FILE=\$(find . -name "*.sln" | head -n 1)
-          dotnet test "\$SLN_FILE" \
-            --configuration "\$BUILD_CONFIGURATION" \
+          SLN_FILE=$(find . -name "*.sln" | head -n 1)
+          dotnet test "$SLN_FILE" \
+            --configuration "$BUILD_CONFIGURATION" \
             --no-build \
             --collect:"XPlat Code Coverage" \
-            --results-directory "\$RUNNER_TEMP/test_results" \
+            --results-directory "$RUNNER_TEMP/test_results" \
             --logger "trx;LogFileName=test_results.trx"
 
       - name: Upload CalculatorApi pipeline artifact
         uses: actions/upload-artifact@v4
         with:
           name: CalculatorApi
-          path: \${{ runner.temp }}/artifact_staging
+          path: ${{ runner.temp }}/artifact_staging
           retention-days: 7
