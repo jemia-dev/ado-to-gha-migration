@@ -1,7 +1,7 @@
 # Azure Pipelines to GitHub Actions Migration — `CalculatorApi`
 
 ## Overview
-This repository demonstrates an enterprise migration and optimization of a legacy **Azure Pipelines** build, test, and artifact-publishing workflow into an idiomatic **GitHub Actions** CI workflow running on a generally available GitHub-hosted runner (`windows-latest`).
+This repository demonstrates an enterprise migration and optimization of a legacy **Azure Pipelines** build, test, and artifact-publishing workflow into an idiomatic **GitHub Actions** CI workflow running on a generally available GitHub-hosted runner (`ubuntu-latest`).
 
 ---
 
@@ -26,13 +26,13 @@ This repository demonstrates an enterprise migration and optimization of a legac
 | Azure Pipelines Component | GitHub Actions Implementation | Optimization & Engineering Rationale |
 | :--- | :--- | :--- |
 | `trigger: none` & `pr: branches: include: [main]` (`drafts: false`) | `on: pull_request: branches: [main]` + job `if: github.event.pull_request.draft == false` | Preserves exact PR-only gating on `main` while skipping draft pull requests to conserve runner minutes. (`workflow_dispatch` is also enabled for manual verification.) |
-| `pool: vmImage: "windows-latest"` | `runs-on: windows-latest` | Uses the generally available GitHub-hosted Windows runner required for `MSBuild` (`PlatformToolset=v143`) and `vstest.console.exe`. |
-| Inline PowerShell downloading `dotnet-install.ps1` | `actions/setup-dotnet@v4` (`dotnet-version: '8.0.x'`) | Eliminates custom PowerShell download/verification scripts in favor of a maintained Marketplace action with built-in caching and deterministic SDK setup. |
-| Inline PowerShell installing `vc_redist.x64.exe` | Replaced with lightweight registry verification in Bash | `windows-latest` GitHub-hosted runners include the Visual C++ 2015–2022 Redistributable (x64) out of the box. Eliminating the redundant download/install saves ~30–45 seconds per build. |
-| `NuGetToolInstaller@1` + `NuGetCommand@2` | `nuget/setup-nuget@v2` + Bash `nuget restore` | Uses the official NuGet Marketplace action paired with a cross-platform Bash step referencing `nuget.config`. |
-| `VSBuild@1` (Build & Publish steps) | `microsoft/setup-msbuild@v2` + Bash `msbuild` | Uses Microsoft's official MSBuild action to configure `PATH`, outputting binaries to `$RUNNER_TEMP/artifact_staging` (equivalent to `$(Build.ArtifactStagingDirectory)`). |
-| `VSTest@3` (with code coverage) | Bash execution of `vstest.console.exe` | Discovers `*Tests.dll` (excluding `*TestAdapter.dll` and `obj/`) inside the staging directory and runs tests with `/EnableCodeCoverage`. |
-| `PublishBuildArtifacts@1` | `actions/upload-artifact@v4` | Publishes the staged build output under the `CalculatorApi` artifact name. |
+| `pool: vmImage: "windows-latest"` | `runs-on: ubuntu-latest` | Migrated to a Linux GitHub-hosted runner since `.NET 8.0` is cross-platform—cutting runner minute consumption by 50%, speeding up startup times, and enabling native Bash execution. *(Note: `windows-latest` + `MSBuild` can still be used if legacy native C++/COM `PlatformToolset=v143` dependencies exist.)* |
+| Inline PowerShell downloading `dotnet-install.ps1` | `actions/setup-dotnet@v4` (`dotnet-version: '8.0.x'`, `cache: true`) | Eliminates brittle PowerShell download scripts in favor of an official Marketplace action with built-in NuGet dependency caching. |
+| Inline PowerShell installing `vc_redist.x64.exe` | Removed (not required on cross-platform .NET 8 Linux builds) | Eliminates Windows-only Visual C++ Redistributable installation overhead (~30–45 seconds saved per run). |
+| `NuGetToolInstaller@1` + `NuGetCommand@2` | Bash `dotnet restore --configfile nuget.config` | Replaces standalone `nuget.exe` tooling with native .NET CLI restore respecting `nuget.config`. |
+| `VSBuild@1` (Build & Publish steps) | Bash `dotnet build` & `dotnet publish` | Builds in `Release` mode (`Any CPU`) and stages published artifacts into `$RUNNER_TEMP/artifact_staging` (equivalent to `$(Build.ArtifactStagingDirectory)`). |
+| `VSTest@3` (with code coverage) | Bash `dotnet test --collect:"XPlat Code Coverage"` | Executes xUnit test assemblies with cross-platform code coverage and `.trx` test result logging. |
+| `PublishBuildArtifacts@1` | `actions/upload-artifact@v4` | Publishes the staged output under the `CalculatorApi` artifact name. |
 
 ---
 
