@@ -54,10 +54,10 @@ jobs:
           MSBUILD_PATH=$(find "/c/Program Files/Microsoft Visual Studio" -path "*/MSBuild/Current/Bin/MSBuild.exe" 2>/dev/null | head -n 1)
           echo "Using MSBuild at: $MSBUILD_PATH"
           "$MSBUILD_PATH" "$SLN_FILE" \
-            /p:Configuration="$BUILD_CONFIGURATION" \
-            /p:Platform="$BUILD_PLATFORM" \
-            /p:PlatformToolset=v143 \
-            /p:Prefer32Bit=false
+            -p:Configuration="$BUILD_CONFIGURATION" \
+            -p:Platform="$BUILD_PLATFORM" \
+            -p:PlatformToolset=v143 \
+            -p:Prefer32Bit=false
 
       - name: Publish artifacts to staging directory
         shell: bash
@@ -67,10 +67,10 @@ jobs:
           STAGING_DIR=$(cygpath -w "$RUNNER_TEMP/artifact_staging")
           mkdir -p "$RUNNER_TEMP/artifact_staging"
           "$MSBUILD_PATH" "$SLN_FILE" \
-            /p:Configuration="$BUILD_CONFIGURATION" \
-            /p:Platform="$BUILD_PLATFORM" \
-            /p:PlatformToolset=v143 \
-            /p:OutputPath="$STAGING_DIR"
+            -p:Configuration="$BUILD_CONFIGURATION" \
+            -p:Platform="$BUILD_PLATFORM" \
+            -p:PlatformToolset=v143 \
+            -p:OutputPath="$STAGING_DIR"
 
       - name: Run unit tests with code coverage
         shell: bash
@@ -79,7 +79,7 @@ jobs:
           TEST_DLLS=$(find "$STAGING_DIR" -name "*Tests.dll" ! -name "*TestAdapter.dll" ! -path "*/obj/*")
           echo "Found test assemblies: $TEST_DLLS"
           VSTEST_PATH=$(find "/c/Program Files/Microsoft Visual Studio" -name "vstest.console.exe" 2>/dev/null | head -n 1)
-          "$VSTEST_PATH" $TEST_DLLS /EnableCodeCoverage /Logger:trx
+          "$VSTEST_PATH" $TEST_DLLS -EnableCodeCoverage -Logger:trx
 
       - name: Upload CalculatorApi pipeline artifact
         uses: actions/upload-artifact@v4
