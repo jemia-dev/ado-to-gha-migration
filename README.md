@@ -40,3 +40,4 @@ This repository demonstrates an enterprise migration and optimization of a legac
 1. Create a feature branch from `main` (e.g., `git checkout -b feat/test-ci`).
 2. Push a change and open a **non-draft Pull Request** targeting `main` (or trigger manually via the **Actions** tab → **Run workflow**).
 3. Verify all steps succeed and download the generated **`CalculatorApi`** artifact from the workflow summary page.
+
