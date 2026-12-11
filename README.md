@@ -27,13 +27,12 @@ The workflow:
 | `VSTest@3` | `dotnet test` with XPlat coverage | Produces TRX results and Cobertura coverage. |
 | `PublishBuildArtifacts@1` | `actions/upload-artifact@v7` | Uploads the staged outputs as `CalculatorApi`. |
 
-## Differences and Limitations
+## Migration Notes
 
-- Azure uses Visual Studio build tooling and runs staged test assemblies. GitHub uses the .NET CLI and tests the normal build output.
-- Both workflows use a shared staging directory for solution outputs. Multiple projects can overwrite files with the same name.
-- The Visual C++ Redistributable installation is omitted for this managed .NET sample. Native dependencies would need separate verification.
-- Test projects need the `coverlet.collector` package for coverage collection.
-- .NET 8 is retained to match the supplied pipeline, although it is out of support.
+- The workflow uses `dotnet build` and `dotnet test` for the sample .NET solution.
+- Shared output staging is retained to match the Azure pipeline.
+- Coverage collection requires `coverlet.collector`.
+- .NET 8 is retained to match the supplied pipeline.
 
 ## Artifacts
 
