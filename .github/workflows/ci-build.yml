@@ -7,9 +7,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
-  SOLUTION: '**/*.sln'
-  PROJECT: 'src/CalculatorApi/CalculatorApi.csproj'
   BUILD_PLATFORM: 'Any CPU'
   BUILD_CONFIGURATION: 'Release'
 
@@ -17,7 +18,7 @@ jobs:
   build-and-test:
     # Preserves Azure DevOps "drafts: false" PR trigger behavior
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
 
     steps:
       - name: Checkout repository
@@ -39,43 +40,88 @@ jobs:
       - name: NuGet restore
         shell: bash
         run: |
-          SLN_FILE=$(find . -name "*.sln" | head -n 1)
-          echo "Restoring NuGet packages for $SLN_FILE using nuget.config..."
-          dotnet restore "$SLN_FILE" --configfile nuget.config
+          mapfile -t SLN_FILES < <(find . -type f -name '*.sln' -print)
+          if ((${#SLN_FILES[@]} == 0)); then
+            echo "No solution files were found." >&2
+            exit 1
+          fi
+
+          for sln_file in "${SLN_FILES[@]}"; do
+            echo "Restoring NuGet packages for $sln_file using nuget.config..."
+            dotnet restore "$sln_file" --configfile nuget.config
+          done
 
       - name: Build solution
         shell: bash
         run: |
-          SLN_FILE=$(find . -name "*.sln" | head -n 1)
-          dotnet build "$SLN_FILE" \
-            --configuration "$BUILD_CONFIGURATION" \
-            --no-restore \
-            -p:Platform="$BUILD_PLATFORM"
+          mapfile -t SLN_FILES < <(find . -type f -name '*.sln' -print)
+          for sln_file in "${SLN_FILES[@]}"; do
+            dotnet build "$sln_file" \
+              --configuration "$BUILD_CONFIGURATION" \
+              --no-restore \
+              -p:Platform="$BUILD_PLATFORM"
+          done
 
-      - name: Publish artifacts to staging directory
+      - name: Build solution outputs to staging directory
         shell: bash
         run: |
-          STAGING_DIR="$RUNNER_TEMP/artifact_staging"
+          STAGING_DIR="$(cygpath -u "$RUNNER_TEMP")/artifact_staging"
           mkdir -p "$STAGING_DIR"
-          dotnet publish "$PROJECT" \
-            --configuration "$BUILD_CONFIGURATION" \
-            --no-build \
-            --output "$STAGING_DIR"
+          STAGING_DIR_WINDOWS="$(cygpath -m "$STAGING_DIR")/"
+          mapfile -t SLN_FILES < <(find . -type f -name '*.sln' -print)
+          for sln_file in "${SLN_FILES[@]}"; do
+            dotnet build "$sln_file" \
+              --configuration "$BUILD_CONFIGURATION" \
+              --no-restore \
+              -p:Platform="$BUILD_PLATFORM" \
+              -p:OutputPath="$STAGING_DIR_WINDOWS"
+          done
 
       - name: Run unit tests with code coverage
         shell: bash
         run: |
-          SLN_FILE=$(find . -name "*.sln" | head -n 1)
-          dotnet test "$SLN_FILE" \
-            --configuration "$BUILD_CONFIGURATION" \
-            --no-build \
-            --collect:"XPlat Code Coverage" \
-            --results-directory "$RUNNER_TEMP/test_results" \
-            --logger "trx;LogFileName=test_results.trx"
+          STAGING_DIR="$(cygpath -u "$RUNNER_TEMP")/artifact_staging"
+          TEST_RESULTS_DIR="$(cygpath -u "$RUNNER_TEMP")/test_results"
+          mkdir -p "$TEST_RESULTS_DIR"
+          mapfile -t TEST_ASSEMBLIES < <(
+            find "$STAGING_DIR" -type f -iname '*Tests.dll' ! -iname '*TestAdapter.dll' ! -path '*/obj/*'
+          )
+          if ((${#TEST_ASSEMBLIES[@]} == 0)); then
+            echo "No test assemblies were found in the staging directory." >&2
+            exit 1
+          fi
+
+          mapfile -t SLN_FILES < <(find . -type f -name '*.sln' -print)
+          for index in "${!SLN_FILES[@]}"; do
+            RESULTS_DIR="$TEST_RESULTS_DIR/solution-$index"
+            mkdir -p "$RESULTS_DIR"
+            dotnet test "${SLN_FILES[$index]}" \
+              --configuration "$BUILD_CONFIGURATION" \
+              --no-build \
+              -p:Platform="$BUILD_PLATFORM" \
+              --collect:"XPlat Code Coverage" \
+              --results-directory "$(cygpath -m "$RESULTS_DIR")" \
+              --logger "trx;LogFilePrefix=test_results"
+          done
+
+          if [[ -z "$(find "$TEST_RESULTS_DIR" -type f -name 'coverage.cobertura.xml' -print -quit)" ]]; then
+            echo "No coverage report was generated. Test projects need coverlet.collector." >&2
+            exit 1
+          fi
+
+      - name: Upload test results and coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: CalculatorApi-test-results
+          path: ${{ runner.temp }}/test_results
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload CalculatorApi pipeline artifact
         uses: actions/upload-artifact@v7
         with:
           name: CalculatorApi
           path: ${{ runner.temp }}/artifact_staging
+          if-no-files-found: error
           retention-days: 7
