@@ -1,16 +1,22 @@
+using CalculatorApi.Controllers;
 using Xunit;
 
 namespace CalculatorApi.Tests;
 
-public class CalculatorTests
+public class WeatherForecastTests
 {
     [Fact]
-    public void Add_TwoNumbers_ReturnsCorrectSum()
+    public void Get_ReturnsFiveForecasts()
     {
-        int a = 5;
-        int b = 7;
-        int result = a + b;
+        var controller = new WeatherForecastController();
 
-        Assert.Equal(12, result);
+        var forecasts = controller.Get().ToArray();
+
+        Assert.Equal(5, forecasts.Length);
+        Assert.All(forecasts, forecast =>
+        {
+            Assert.InRange(forecast.TemperatureC, -20, 54);
+            Assert.NotNull(forecast.Summary);
+        });
     }
 }
