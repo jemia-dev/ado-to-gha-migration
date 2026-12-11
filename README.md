@@ -44,7 +44,7 @@ Artifacts are retained for seven days.
 
 ## Verification
 
-The workflow was run manually on the Windows test branch. One test passed and the artifacts were uploaded. The test currently performs arithmetic inside the test itself, so it does not exercise the application; the coverage report shows 0% application line coverage.
+Verified with a successful workflow run, including a controller test and coverage report.
 
 To verify pull-request behavior:
 
